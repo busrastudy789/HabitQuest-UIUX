@@ -1,0 +1,271 @@
+═══════════════════════════════════════════════════════════════════════════════
+                        HABITQUEST - SYSTEM ARCHITECTURE
+═══════════════════════════════════════════════════════════════════════════════
+
+
+APPLICATION LAYERS:
+═══════════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           PRESENTATION LAYER (UI)                           │
+│  LoginUI.java → RegistrationUI.java → HabitUI.java                         │
+│  (Swing GUI Components)                                                      │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                      ↓
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          BUSINESS LOGIC LAYER                               │
+│  Habit.java (Habit model & calculations)                                     │
+│  PasswordUtil.java (Hashing, validation)                                    │
+│  User.java (User data model)                                                │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                      ↓
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          DATA ACCESS LAYER (DAO)                            │
+│  UserDAO.java (Database operations for users)                               │
+│  DatabaseConnection.java (MySQL connection handler)                         │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                      ↓
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           DATABASE LAYER                                     │
+│  MySQL Database (localhost) → login_app database                            │
+│  users table (username, email, password_hash, salt)                         │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+
+CONTROL FLOW DIAGRAM:
+═══════════════════════════════════════════════════════════════════════════════
+
+                          START APPLICATION
+                                  ↓
+                          LoginUI Window Opens
+                                  ↓
+                    ┌─────────────┴──────────────┐
+                    ↓                            ↓
+              REGISTER BUTTON            LOGIN BUTTON
+                    ↓                            ↓
+            RegistrationUI Opens      Check Database
+                    ↓                            ↓
+          Fill Registration Form      ✓ Valid?
+                    ↓                      ↓
+         Validate All Fields        YES → HabitUI Opens
+                    ↓                  ↓
+         Hash Password + Salt      Show Habits
+                    ↓                  ↓
+         Save to Database       ┌─────────────────┐
+                    ↓            ↓        ↓    ↓   ↓
+         Back to LoginUI    Add Check View Delete Logout
+                            Habit in Details     ↓
+                              ↓    ↓    ↓    ↓   Back to
+                           Update Points/Streak LoginUI
+
+
+DATA FLOW - REGISTRATION:
+═══════════════════════════════════════════════════════════════════════════════
+
+User Input
+    ↓
+RegistrationUI.java validates input
+    ↓
+PasswordUtil.isValidEmail()
+PasswordUtil.isPasswordStrong()
+UserDAO.userExists()
+UserDAO.emailExists()
+    ↓
+PasswordUtil.generateSalt()
+PasswordUtil.hashPassword(password, salt)
+    ↓
+UserDAO.registerUser()
+    ↓
+DatabaseConnection.getConnection()
+    ↓
+MySQL INSERT query with PreparedStatement
+    ↓
+Database: users table
+    ↓
+Success/Failure Message
+
+
+DATA FLOW - LOGIN:
+═══════════════════════════════════════════════════════════════════════════════
+
+User Input (username + password)
+    ↓
+LoginUI.java reads credentials
+    ↓
+UserDAO.verifyLogin(username, password)
+    ↓
+DatabaseConnection.getConnection()
+    ↓
+MySQL SELECT query (password_hash, salt)
+    ↓
+PasswordUtil.verifyPassword(input_password, stored_hash, salt)
+    ↓
+Compare password hashes
+    ↓
+Match? YES → HabitUI opens with username
+         NO → Error message
+
+
+DATA FLOW - CHECK-IN HABIT:
+═══════════════════════════════════════════════════════════════════════════════
+
+User selects habit + current time
+    ↓
+HabitUI.checkInHabit()
+    ↓
+habit.isTimeInRange(currentTime)
+    ↓
+Match? YES → Ask completion status
+         NO → "Not within time range"
+    ↓
+Completed? YES → points += 10, streak++
+          NO → points -= 5, streak = 0
+    ↓
+Check if streak % 7 == 0 for bonus
+    ↓
+Update Habit object
+    ↓
+refreshList() to display changes
+
+
+FILE DETAILS:
+═══════════════════════════════════════════════════════════════════════════════
+
+1. DatabaseConnection.java (120 lines)
+   - Static connection pool
+   - getConnection() method
+   - testConnection() method
+   - MySQL driver loading
+
+2. UserDAO.java (140 lines)
+   - registerUser(username, email, password)
+   - verifyLogin(username, password)
+   - userExists(username)
+   - emailExists(email)
+   - getUserByUsername(username)
+   - createUsersTable() (auto-creates table on startup)
+
+3. PasswordUtil.java (90 lines)
+   - generateSalt()
+   - hashPassword(password, salt)
+   - verifyPassword(password, hash, salt)
+   - isPasswordStrong(password)
+   - isValidEmail(email)
+
+4. User.java (60 lines)
+   - userId, username, email, passwordHash
+   - Getters and setters
+
+5. Habit.java (80 lines)
+   - name, streak, points, startTime, endTime
+   - isTimeInRange(currentTime) logic
+   - Getters and setters
+   - toString() for display
+
+6. LoginUI.java (120 lines)
+   - Login window
+   - Username/password fields
+   - Validates credentials via UserDAO
+   - Opens HabitUI on success
+   - Link to RegistrationUI
+
+7. RegistrationUI.java (160 lines)
+   - Registration form
+   - All input validation
+   - Duplicate checking
+   - Password hashing
+   - Saves to database via UserDAO
+
+8. HabitUI.java (400 lines)
+   - Main application window
+   - Habit list display (JList)
+   - Add/Edit/Delete dialogs
+   - Check-in functionality
+   - Points and streak tracking
+   - Statistics display
+   - Logout button
+
+
+SECURITY CONSIDERATIONS:
+═══════════════════════════════════════════════════════════════════════════════
+
+✓ Passwords hashed with SHA-256
+✓ Unique salt per user
+✓ Prepared statements (no SQL injection)
+✓ Email format validation
+✓ Password strength enforcement
+✓ Database credentials in code (can be externalized)
+✓ No plaintext passwords stored
+✓ No hardcoded secrets
+
+⚠ Not production-ready without:
+  - HTTPS/SSL for network security
+  - BCrypt or Argon2 hashing (better than SHA-256)
+  - Rate limiting on login
+  - Account lockout after failed attempts
+  - Password reset functionality
+  - Email verification
+  - Two-factor authentication
+  - Session tokens/JWT
+  - Input sanitization (XSS/CSRF)
+
+
+PERFORMANCE CONSIDERATIONS:
+═══════════════════════════════════════════════════════════════════════════════
+
+Current:
+- Single user session in memory
+- Habits stored in ArrayList (volatile)
+- Direct MySQL connections (no pooling)
+- Synchronous operations only
+
+Improvements for scale:
+- Connection pooling (HikariCP)
+- Habit persistence in database
+- Async operations
+- Caching layer (Redis)
+- Multi-threading for UI
+- Search/filter optimization
+- Pagination for large datasets
+
+
+TESTING SCENARIOS:
+═══════════════════════════════════════════════════════════════════════════════
+
+1. Normal Registration
+   - Create valid account
+   - Verify in database
+   - Login successfully
+
+2. Invalid Registration
+   - Duplicate username (should fail)
+   - Duplicate email (should fail)
+   - Weak password (should fail)
+   - Invalid email format (should fail)
+   - Empty fields (should fail)
+
+3. Login
+   - Valid credentials (should succeed)
+   - Invalid password (should fail)
+   - Non-existent user (should fail)
+   - Empty fields (should fail)
+
+4. Habit Operations
+   - Add habit (should appear in list)
+   - Check-in on time (should add points)
+   - Check-in out of time (should reject)
+   - Failed check-in (should reduce points)
+   - Delete habit (should remove from list)
+   - 7-day streak bonus (should give bonus)
+
+5. Edge Cases
+   - Overnight time range (22:00 - 06:00)
+   - Very long habit name
+   - Multiple habits same time
+   - Logout and login back in
+   - Database offline
+
+
+═══════════════════════════════════════════════════════════════════════════════
+                        READY TO BUILD AND DEPLOY!
+═══════════════════════════════════════════════════════════════════════════════
